@@ -11,12 +11,12 @@ import java.io.Serializable;
  */
 @AllArgsConstructor
 @Getter
-public class ServerInfo implements Serializable {
+public class UploadToken implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    private String bucketName;
     private String ossUrl;
-    private int bucketId;
-    private int channelCode;
-    private long maxSize;
     private String token;
+    private long maxSize;
+    private String channelPrefix;
 }

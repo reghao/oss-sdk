@@ -169,7 +169,7 @@ public class OssClient {
         throw new RuntimeException(errorMsg);
     }
 
-    public ServerInfo getServerInfo(UploadRequestDto uploadRequestDto) throws Exception {
+    public UploadToken getUploadToken(UploadRequestDto uploadRequestDto) throws Exception {
         String jsonBody = JsonConverter.objectToJson(uploadRequestDto);
 
         String api = "/api/oss/sdk/upload_request";
@@ -188,15 +188,19 @@ public class OssClient {
         String errorMsg = "";
         if (response.statusCode() == 200) {
             String retBody = response.body();
-            Type type = new TypeToken<WebResult<ServerInfo>>(){}.getType();
-            WebResult<ServerInfo> webResult = JsonConverter.jsonToObject(retBody, type);
+            Type type = new TypeToken<WebResult<UploadToken>>(){}.getType();
+            WebResult<UploadToken> webResult = JsonConverter.jsonToObject(retBody, type);
             if (webResult.getCode() == 0) {
                 return webResult.getData();
             } else {
                 errorMsg = webResult.getMsg();
             }
         } else {
-            errorMsg = "获取上传凭证失败: " + response.statusCode();
+            String jsonData = response.body();
+            Type type = new TypeToken<WebResult<String>>(){}.getType();
+            WebResult<String> errResult = JsonConverter.jsonToObject(jsonData, type);
+            errorMsg = errResult.getMsg();
+            //errorMsg = "获取上传凭证失败: " + response.statusCode();
         }
         throw new RuntimeException(errorMsg);
     }
@@ -440,7 +444,7 @@ public class OssClient {
     }
 
     public boolean headObject(UploadRequestDto uploadRequestDto, File file) throws Exception {
-        ServerInfo serverInfo = getServerInfo(uploadRequestDto);
+        UploadToken serverInfo = getUploadToken(uploadRequestDto);
         String uploadUrl = serverInfo.getOssUrl();
         String uploadToken = serverInfo.getToken();
 
@@ -455,7 +459,7 @@ public class OssClient {
         return false;
     }
 
-    public UploadFileRet postObject(ServerInfo serverInfo, File file) throws Exception {
+    public UploadFileRet postObject(UploadToken serverInfo, File file) throws Exception {
         String uploadUrl = serverInfo.getOssUrl();
         String uploadToken = serverInfo.getToken();
         String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
@@ -501,7 +505,7 @@ public class OssClient {
         throw new RuntimeException(errorMsg);
     }
 
-    public UploadFileRet putObject(ServerInfo serverInfo, File file) throws Exception {
+    public UploadFileRet putObject(UploadToken serverInfo, File file) throws Exception {
         String uploadUrl = serverInfo.getOssUrl();
         String uploadToken = serverInfo.getToken();
         String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
