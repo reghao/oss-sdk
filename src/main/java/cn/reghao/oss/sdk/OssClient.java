@@ -85,11 +85,11 @@ public class OssClient {
         this.sk = sk;
     }
 
-    public UploadPrepareRet prepareUpload(String clientSha256sum, int bucketId, int channelCode, Path filePath) throws Exception {
+    public UploadPrepareRet prepareUpload(String clientSha256sum, String bucketName, String channelPrefix, Path filePath) throws Exception {
         // 1. 计算 SHA-256 (用于后端秒传校验)
         String filename0 = filePath.getFileName().toString();
         long size = filePath.toFile().length();
-        UploadPrepare uploadPrepare = new UploadPrepare(bucketId, channelCode, filename0, size, clientSha256sum);
+        UploadPrepare uploadPrepare = new UploadPrepare(bucketName, channelPrefix, filename0, size, clientSha256sum);
         return prepareUpload(uploadPrepare);
     }
 
@@ -234,7 +234,7 @@ public class OssClient {
         String sha256 = OssSamplingHash.calculateFullHash(filePath);
 
         String contentType = "application/octet-stream";
-        int channelCode = 101;
+        int channelPrefix = 101;
         String filename = filePath.getFileName().toString();
         // 2. 构造请求
         // 我们把元数据放在 Header 里，Body 放文件流
@@ -256,9 +256,9 @@ public class OssClient {
         }
     }
 
-    public UploadFileRet uploadFilePart(int bucketId, int channelCode, String uploadUrl, String token, Path filePath) throws Exception {
+    public UploadFileRet uploadFilePart(String bucketName, String channelPrefix, String uploadUrl, String token, Path filePath) throws Exception {
         String clientSha256sum = OssSamplingHash.calculateFullHash(filePath);
-        UploadPrepareRet uploadPrepareRet = prepareUpload(clientSha256sum, bucketId, channelCode, filePath);
+        UploadPrepareRet uploadPrepareRet = prepareUpload(clientSha256sum, bucketName, channelPrefix, filePath);
         if (uploadPrepareRet == null) {
             return null;
         }
@@ -544,9 +544,9 @@ public class OssClient {
         throw new RuntimeException(errorMsg);
     }
 
-    public ObjectChannel getChannel(int channelCode) {
+    public ObjectChannel getChannel(int channelPrefix) {
         String api = "/api/oss/sdk/channel";
-        String queryString = "channelCode=" + channelCode;
+        String queryString = "channelPrefix=" + channelPrefix;
         String errorMsg = "";
         try {
             String body = getGetResponseBody(api, queryString);
