@@ -256,6 +256,13 @@ public class OssClient {
         }
     }
 
+    /**
+     * 分片上传文件
+     *
+     * @param
+     * @return
+     * @datetime 2026-12-02 17:43:26
+     */
     public UploadFileRet uploadFilePart(String bucketName, String channelPrefix, String uploadUrl, String token, Path filePath) throws Exception {
         String clientSha256sum = OssSamplingHash.calculateFullHash(filePath);
         UploadPrepareRet uploadPrepareRet = prepareUpload(clientSha256sum, bucketName, channelPrefix, filePath);
@@ -444,24 +451,31 @@ public class OssClient {
     }
 
     public boolean headObject(UploadRequestDto uploadRequestDto, File file) throws Exception {
-        UploadToken serverInfo = getUploadToken(uploadRequestDto);
-        String uploadUrl = serverInfo.getOssUrl();
-        String uploadToken = serverInfo.getToken();
+        UploadToken uploadToken = getUploadToken(uploadRequestDto);
+        String uploadUrl = uploadToken.getOssUrl();
+        String token = uploadToken.getToken();
 
         String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(uploadUrl))
                 .timeout(Duration.ofMinutes(10))
                 .HEAD()
-                .header("Authorization", "Bearer " + uploadToken)
+                .header("Authorization", "Bearer " + token)
                 .header("X-Sha256-Sum", clientSha256sum)
                 .build();
         return false;
     }
 
-    public UploadFileRet postObject(UploadToken serverInfo, File file) throws Exception {
-        String uploadUrl = serverInfo.getOssUrl();
-        String uploadToken = serverInfo.getToken();
+    /**
+     * 单文件上传(采用 POST multipart/form-data)
+     *
+     * @param
+     * @return
+     * @datetime 2026-12-02 17:43:56
+     */
+    public UploadFileRet postObject(UploadToken uploadToken, File file) throws Exception {
+        String uploadUrl = uploadToken.getOssUrl();
+        String token = uploadToken.getToken();
         String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
 
         MultiPartBodyPublisher publisher = new MultiPartBodyPublisher();
@@ -481,7 +495,7 @@ public class OssClient {
         String api = String.format("%s/?multipart", uploadUrl);
         HttpRequest httpRequest = HttpRequest.newBuilder(new URI(api))
                 .version(HttpClient.Version.HTTP_1_1)
-                .header("Authorization", "Bearer " + uploadToken)
+                .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "multipart/form-data; boundary=" + publisher.getBoundary())
                 .POST(publisher.build())
                 .build();
@@ -505,9 +519,16 @@ public class OssClient {
         throw new RuntimeException(errorMsg);
     }
 
-    public UploadFileRet putObject(UploadToken serverInfo, File file) throws Exception {
-        String uploadUrl = serverInfo.getOssUrl();
-        String uploadToken = serverInfo.getToken();
+    /**
+     * 单文件上传(采用 PUT 方法)
+     *
+     * @param
+     * @return
+     * @datetime 2026-12-02 17:44:35
+     */
+    public UploadFileRet putObject(UploadToken uploadToken, File file) throws Exception {
+        String uploadUrl = uploadToken.getOssUrl();
+        String token = uploadToken.getToken();
         String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
         String contentType = "";
         Path path = Paths.get(file.getPath());
@@ -517,7 +538,7 @@ public class OssClient {
                 .timeout(Duration.ofMinutes(10)) // 根据大文件调整超时时间
                 // 核心：直接传入 Path，HttpClient 会在底层执行零内存占用的流式读取
                 .PUT(HttpRequest.BodyPublishers.ofFile(path))
-                .header("Authorization", "Bearer " + uploadToken)
+                .header("Authorization", "Bearer " + token)
                 .header("Content-Type", contentType)
                 .header("X-File-SHA256", clientSha256sum)
                 .header("X-File-Name", file.getName())

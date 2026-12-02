@@ -1,6 +1,5 @@
 package cn.reghao.oss.sdk.model;
 
-import cn.reghao.jutil.jdk.media.model.MediaProps;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -33,15 +32,15 @@ public class VideoInfo implements Serializable {
     private Long size;
     //private LocalDateTime createTime;
 
-    public VideoInfo(String objectId, MediaProps mediaProps) {
+    public VideoInfo(String objectId, MediaInfoDto mediaInfoDto) {
         this.objectId = objectId;
-        this.videoCodec = mediaProps.getVideoProps().getCodecName();
-        this.vbitRate = mediaProps.getVideoProps().getBitRate();
-        this.audioCodec = mediaProps.getAudioProps() != null ? mediaProps.getAudioProps().getCodecName() : "";
-        this.abitRate = mediaProps.getAudioProps() != null ? mediaProps.getAudioProps().getBitRate() : 0;
-        this.formatName = mediaProps.getFormatName();
-        this.width = mediaProps.getVideoProps().getCodedWidth().intValue();
-        this.height = mediaProps.getVideoProps().getCodedHeight().intValue();
-        this.duration = mediaProps.getVideoProps().getDuration();
+        this.videoCodec = mediaInfoDto.getVideoCodec();
+        this.vbitRate = mediaInfoDto.getVBitrate();
+        this.audioCodec = mediaInfoDto.getAudioCodec();
+        this.abitRate = mediaInfoDto.getABitrate();
+        this.formatName = mediaInfoDto.getFormatName();
+        this.width = mediaInfoDto.getWidth();
+        this.height = mediaInfoDto.getHeight();
+        this.duration = mediaInfoDto.getDuration();
     }
 }

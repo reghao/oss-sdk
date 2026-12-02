@@ -9,8 +9,7 @@ import java.util.Map;
  */
 public enum UploadStatus {
     UPLOADING(1, "上传中"),
-    FLUSHING(2, "迁移中"),
-    AVAILABLE(3, "已完成");
+    AVAILABLE(2, "已完成");
 
     private final int code;
     private final String desc;

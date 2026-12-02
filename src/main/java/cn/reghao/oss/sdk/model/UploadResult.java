@@ -16,6 +16,7 @@ import java.io.Serializable;
 public class UploadResult implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    private String taskId;
     private String sha256sum;
     private String absolutePath;
     private long size;
@@ -24,7 +25,7 @@ public class UploadResult implements Serializable {
     private String channelPrefix;
     private String objectId;
     private String objectName;
-    private int bucketId;
+    private String bucketName;
     private String host;
     private int port;
     private int uploadStatus;
