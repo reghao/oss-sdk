@@ -226,34 +226,121 @@ public class OssClient {
     }
 
     /**
-     * 上传文件
-     * @param filePath 本地文件路径
+     * 单文件上传(采用 POST 方法上传裸流)
+     * @param path 本地文件路径
      */
-    public void uploadFile(String uploadUrl, String uploadToken, Path filePath) throws Exception {
+    public UploadFileRet postObject(UploadToken uploadToken, Path path) throws Exception {
+        String uploadUrl = uploadToken.getOssUrl();
+        String token = uploadToken.getToken();
+
         // 1. 计算 SHA-256 (用于后端秒传校验)
-        String sha256 = OssSamplingHash.calculateFullHash(filePath);
+        String sha256 = OssSamplingHash.calculateFullHash(path);
 
         String contentType = "application/octet-stream";
-        int channelPrefix = 101;
-        String filename = filePath.getFileName().toString();
+        String filename = path.getFileName().toString();
         // 2. 构造请求
         // 我们把元数据放在 Header 里，Body 放文件流
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(uploadUrl))
-                .header("Authorization", "Bearer " + uploadToken)
+                .header("Authorization", "Bearer " + token)
                 .header("Content-Type", contentType)
                 .header("X-File-SHA256", sha256)
                 .header("X-File-Name", filename)
                 // JDK 17 的 BodyPublishers.ofFile 是流式的，不会爆内存
-                .POST(HttpRequest.BodyPublishers.ofFile(filePath))
+                .POST(HttpRequest.BodyPublishers.ofFile(path))
                 .build();
 
         // 3. 发送请求
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) {
-            String errorMsg = String.format("上传失败，状态码: %s", response.statusCode());
-            throw new RuntimeException(errorMsg);
+        HttpResponse<String> httpResponse = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        return getUploadFileRet(httpResponse);
+    }
+
+    private UploadFileRet getUploadFileRet(HttpResponse<String> httpResponse) {
+        String errorMsg = "";
+        int statusCode = httpResponse.statusCode();
+        if (statusCode == 200) {
+            String body = httpResponse.body();
+            Type type = new TypeToken<WebResult<UploadFileRet>>(){}.getType();
+            WebResult<UploadFileRet> webResult = JsonConverter.jsonToObject(body, type);
+            if (webResult.getCode() == 0 ) {
+                return webResult.getData();
+            } else {
+                errorMsg =  webResult.getMsg();
+            }
+        } else {
+            errorMsg = String.format("上传文件失败: %s", httpResponse.statusCode());
         }
+
+        throw new RuntimeException(errorMsg);
+    }
+
+    /**
+     * 单文件上传(采用 POST multipart/form-data)
+     *
+     * @param
+     * @return
+     * @datetime 2026-12-02 17:43:56
+     */
+    public UploadFileRet postObjectMultipart(UploadToken uploadToken, File file) throws Exception {
+        String uploadUrl = uploadToken.getOssUrl();
+        String token = uploadToken.getToken();
+        String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
+
+        MultiPartBodyPublisher publisher = new MultiPartBodyPublisher();
+        publisher
+                .addPart("clientSha256sum", clientSha256sum)
+                .addPart("filename", file.getName())
+                .addPart("file", () -> {
+                    try {
+                        // 在真正发送数据、调用 get() 时才执行打开流
+                        return new FileInputStream(file);
+                    } catch (FileNotFoundException e) {
+                        // 【核心】转为运行时异常，终止 HttpClient 后续的错误发送
+                        throw new RuntimeException("准备上传时本地源文件突然丢失: " + file.getAbsolutePath(), e);
+                    }
+                }, file.getName(), "");
+
+        String api = String.format("%s/?multipart", uploadUrl);
+        HttpRequest httpRequest = HttpRequest.newBuilder(new URI(api))
+                .version(HttpClient.Version.HTTP_1_1)
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "multipart/form-data; boundary=" + publisher.getBoundary())
+                .POST(publisher.build())
+                .build();
+
+        HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+        return getUploadFileRet(httpResponse);
+    }
+
+    /**
+     * 单文件上传(采用 PUT 方法上传裸流)
+     *
+     * @param
+     * @return
+     * @datetime 2026-12-02 17:44:35
+     */
+    public UploadFileRet putObject(UploadToken uploadToken, File file) throws Exception {
+        String uploadUrl = uploadToken.getOssUrl();
+        String token = uploadToken.getToken();
+        String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
+        String contentType = "";
+        Path path = Paths.get(file.getPath());
+        // 1. 构建 PUT 请求
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(uploadUrl))
+                .timeout(Duration.ofMinutes(10)) // 根据大文件调整超时时间
+                // 核心：直接传入 Path，HttpClient 会在底层执行零内存占用的流式读取
+                .PUT(HttpRequest.BodyPublishers.ofFile(path))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", contentType)
+                .header("X-File-SHA256", clientSha256sum)
+                .header("X-File-Name", file.getName())
+                .build();
+
+        // 2. 发送请求并接收响应
+        // HttpResponse.BodyHandlers.ofString() 会将服务器返回的 Body 转为字符串
+        HttpResponse<String> httpResponse = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        return getUploadFileRet(httpResponse);
     }
 
     /**
@@ -263,7 +350,12 @@ public class OssClient {
      * @return
      * @datetime 2026-12-02 17:43:26
      */
-    public UploadFileRet uploadFilePart(String bucketName, String channelPrefix, String uploadUrl, String token, Path filePath) throws Exception {
+    public UploadFileRet uploadFilePart(UploadToken uploadToken, Path filePath) throws Exception {
+        String uploadUrl = uploadToken.getOssUrl();
+        String token = uploadToken.getToken();
+        String bucketName = uploadToken.getBucketName();
+        String channelPrefix = uploadToken.getChannelPrefix();
+
         String clientSha256sum = OssSamplingHash.calculateFullHash(filePath);
         UploadPrepareRet uploadPrepareRet = prepareUpload(clientSha256sum, bucketName, channelPrefix, filePath);
         if (uploadPrepareRet == null) {
@@ -304,7 +396,7 @@ public class OssClient {
             UploadFilePart uploadFilePart = new UploadFilePart(clientSha256sum, uploadId, identifier, filename, relativePath,
                     totalSize, chunkSize, totalChunks, chunkNumber, currentChunkSize);
 
-            UploadFileRet uploadFileRet = postObject(uploadUrl, token, part, uploadFilePart);
+            UploadFileRet uploadFileRet = postObject0(uploadUrl, token, part, uploadFilePart);
             if (uploadFileRet == null) {
                 failedChunkNumbers.add(chunkNumber);
             } else {
@@ -314,7 +406,7 @@ public class OssClient {
             }
         }
 
-        // 重传上传失败的文件分片
+        // TODO 重传上传失败的文件分片
         /*if (!failedChunkNumbers.isEmpty()) {
             for (int chunkNumber : failedChunkNumbers) {
                 long start = map.get(chunkNumber);
@@ -338,7 +430,7 @@ public class OssClient {
         return null;
     }
 
-    private UploadFileRet postObject(String uploadUrl, String uploadToken, byte[] bytes, UploadFilePart uploadFilePart) throws Exception {
+    private UploadFileRet postObject0(String uploadUrl, String uploadToken, byte[] bytes, UploadFilePart uploadFilePart) throws Exception {
         MultiPartBodyPublisher publisher = new MultiPartBodyPublisher();
         publisher
                 .addPart("clientSha256sum", uploadFilePart.getClientSha256sum())
@@ -464,105 +556,6 @@ public class OssClient {
                 .header("X-Sha256-Sum", clientSha256sum)
                 .build();
         return false;
-    }
-
-    /**
-     * 单文件上传(采用 POST multipart/form-data)
-     *
-     * @param
-     * @return
-     * @datetime 2026-12-02 17:43:56
-     */
-    public UploadFileRet postObject(UploadToken uploadToken, File file) throws Exception {
-        String uploadUrl = uploadToken.getOssUrl();
-        String token = uploadToken.getToken();
-        String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
-
-        MultiPartBodyPublisher publisher = new MultiPartBodyPublisher();
-        publisher
-                .addPart("clientSha256sum", clientSha256sum)
-                .addPart("filename", file.getName())
-                .addPart("file", () -> {
-                    try {
-                        // 在真正发送数据、调用 get() 时才执行打开流
-                        return new FileInputStream(file);
-                    } catch (FileNotFoundException e) {
-                        // 【核心】转为运行时异常，终止 HttpClient 后续的错误发送
-                        throw new RuntimeException("准备上传时本地源文件突然丢失: " + file.getAbsolutePath(), e);
-                    }
-                }, file.getName(), "");
-
-        String api = String.format("%s/?multipart", uploadUrl);
-        HttpRequest httpRequest = HttpRequest.newBuilder(new URI(api))
-                .version(HttpClient.Version.HTTP_1_1)
-                .header("Authorization", "Bearer " + token)
-                .header("Content-Type", "multipart/form-data; boundary=" + publisher.getBoundary())
-                .POST(publisher.build())
-                .build();
-
-        HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-        String errorMsg = "";
-        int statusCode = httpResponse.statusCode();
-        if (statusCode == 200) {
-            String body = httpResponse.body();
-            Type type = new TypeToken<WebResult<UploadFileRet>>(){}.getType();
-            WebResult<UploadFileRet> webResult = JsonConverter.jsonToObject(body, type);
-            if (webResult.getCode() == 0 ) {
-                return webResult.getData();
-            } else {
-                errorMsg =  webResult.getMsg();
-            }
-        } else {
-            errorMsg = String.format("上传文件失败: %s", httpResponse.statusCode());
-        }
-
-        throw new RuntimeException(errorMsg);
-    }
-
-    /**
-     * 单文件上传(采用 PUT 方法)
-     *
-     * @param
-     * @return
-     * @datetime 2026-12-02 17:44:35
-     */
-    public UploadFileRet putObject(UploadToken uploadToken, File file) throws Exception {
-        String uploadUrl = uploadToken.getOssUrl();
-        String token = uploadToken.getToken();
-        String clientSha256sum = OssSamplingHash.calculateFullHash(file.toPath());
-        String contentType = "";
-        Path path = Paths.get(file.getPath());
-        // 1. 构建 PUT 请求
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(uploadUrl))
-                .timeout(Duration.ofMinutes(10)) // 根据大文件调整超时时间
-                // 核心：直接传入 Path，HttpClient 会在底层执行零内存占用的流式读取
-                .PUT(HttpRequest.BodyPublishers.ofFile(path))
-                .header("Authorization", "Bearer " + token)
-                .header("Content-Type", contentType)
-                .header("X-File-SHA256", clientSha256sum)
-                .header("X-File-Name", file.getName())
-                .build();
-
-        // 2. 发送请求并接收响应
-        // HttpResponse.BodyHandlers.ofString() 会将服务器返回的 Body 转为字符串
-        HttpResponse<String> httpResponse = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        int statusCode = httpResponse.statusCode();
-        String errorMsg = "";
-        if (statusCode == 200) {
-            String body = httpResponse.body();
-            Type type = new TypeToken<WebResult<UploadFileRet>>(){}.getType();
-            WebResult<UploadFileRet> webResult = JsonConverter.jsonToObject(body, type);
-            if (webResult.getCode() == 0 ) {
-                return webResult.getData();
-            }
-
-            errorMsg = webResult.getMsg();
-        } else {
-            errorMsg = String.format("上传文件失败: %s", httpResponse.statusCode());
-        }
-
-        throw new RuntimeException(errorMsg);
     }
 
     public ObjectChannel getChannel(int channelPrefix) {
