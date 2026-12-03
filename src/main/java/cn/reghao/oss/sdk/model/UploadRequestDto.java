@@ -26,4 +26,6 @@ public class UploadRequestDto {
     private String bucketName;
     private String pid;
     private String channelPrefix;
+    @Size(max = 20, message = "bizUser 长度不超过 20 个字符")
+    private String bizUser;
 }
