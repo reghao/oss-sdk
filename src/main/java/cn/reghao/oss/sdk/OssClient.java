@@ -513,9 +513,7 @@ public class OssClient {
     }
 
     private String getGetResponseBody(String api, String queryString) throws Exception {
-        //String queryString = String.format("objectId=%s&action=%s", objectId, action);
-        //String api = "/api/oss/sdk/presign";
-        String url = String.format("%s%s?%s", endpoint, api, queryString);
+        String url;
         if (queryString == null || queryString.isBlank()) {
             url = String.format("%s%s", endpoint, api);
         } else {
@@ -676,13 +674,13 @@ public class OssClient {
         }
     }
 
-    public VideoInfo getVideoInfo(String objectId) {
-        String api = "/api/oss/sdk/object/get/video";
+    public MediaInfoDto getMediaInfo(String objectId) {
+        String api = "/api/oss/sdk/object/get/media";
         String queryString = "objectId=" + objectId;
         try {
             String body = getGetResponseBody(api, queryString);
-            Type type = new TypeToken<WebResult<VideoInfo>>(){}.getType();
-            WebResult<VideoInfo> webResult = JsonConverter.jsonToObject(body, type);
+            Type type = new TypeToken<WebResult<MediaInfoDto>>(){}.getType();
+            WebResult<MediaInfoDto> webResult = JsonConverter.jsonToObject(body, type);
             if (webResult.getCode() == 0) {
                 return webResult.getData();
             }

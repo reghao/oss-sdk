@@ -31,6 +31,9 @@ public class MediaInfoDto implements Serializable {
     private String audioCodec;
     private Long aBitrate;
     private MediaPhotoDto mediaPhoto;
+    private String urlType;
+    private String url;
+    private String quality;
 
     public MediaInfoDto(String sha256sum, int objectType, long size) {
         this.sha256sum = sha256sum;
