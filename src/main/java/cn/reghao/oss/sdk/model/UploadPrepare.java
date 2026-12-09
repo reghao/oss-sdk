@@ -24,14 +24,14 @@ import java.io.Serializable;
 public class UploadPrepare implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    @NotBlank(message = "存储桶名字不能为空")
-    @Size(min = 3, max = 32, message = "存储桶名字长度必须在 3 ~ 32 个字符之间")
+    @NotBlank(message = "bucketName 不能为空")
+    @Size(min = 3, max = 32, message = "bucketName 长度必须在 3 ~ 32 个字符之间")
     @Pattern(
             regexp = "^[a-zA-Z0-9_]{3,32}$",
-            message = "存储桶名字在 3 ~ 32 个字符之间, 且必须是大小写字母, 数字, 或下划线"
+            message = "bucketName 在 3 ~ 32 个字符之间, 且必须是大小写字母, 数字, 或下划线"
     )
     private String bucketName;
-    @NotNull(message = "channelCode 不能为 NULL")
+    @NotNull(message = "channelPrefix 不能为 NULL")
     private String channelPrefix;
     @NotBlank(message = "filename 不能为空字符串")
     @Size(max = 255, message = "filename 不能超过 255 个字符")
