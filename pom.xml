@@ -23,7 +23,7 @@
         <dependency>
             <groupId>com.github.reghao.jutil</groupId>
             <artifactId>jdk</artifactId>
-            <version>c9ae227069</version>
+            <version>eda54e14a0</version>
         </dependency>
 
         <dependency>
