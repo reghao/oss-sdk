@@ -19,6 +19,7 @@ public class MediaInfoDto implements Serializable {
     private String sha256sum;
     private Integer objectType;
     private Long size;
+    private String filename;
     private String formatName;
     // 单位秒
     private Double duration;
