@@ -643,6 +643,37 @@ public class OssClient {
         }
     }
 
+    public void convertMediaObject(MediaConvertDto mediaConvertDto) throws Exception {
+        String jsonBody = JsonConverter.objectToJson(mediaConvertDto);
+
+        String api = "/api/oss/sdk/object/convert_media";
+        String url = String.format("%s%s", endpoint, api);
+        String gmtDate = OssClientSigner.getGmtDate();
+        String contentType = "application/json";
+        String authHeader = OssClientSigner.buildAuthHeader(ak, sk,"POST", api, contentType);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Date", gmtDate)
+                .header("Authorization", authHeader)
+                .header("Content-Type", contentType)
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        String errMsg = "";
+        if (response.statusCode() == 200) {
+            String retBody = response.body();
+            Type type = new TypeToken<WebResult<String>>(){}.getType();
+            WebResult<String> webResult = JsonConverter.jsonToObject(retBody, type);
+            if (webResult.getCode() == 0) {
+                return;
+            }
+            errMsg = webResult.getMsg();
+        } else {
+            errMsg = "提交媒体对象转码任务失败:\n" + response.statusCode() + " - " + response.body();
+        }
+        throw new RuntimeException(errMsg);
+    }
+
     public void getObject(String signedUrl, File targetFile) throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(signedUrl))
